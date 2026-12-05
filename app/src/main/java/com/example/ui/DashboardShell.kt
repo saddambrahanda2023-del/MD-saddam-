@@ -71,6 +71,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
 import com.example.ai.SaddamAiService
+import com.example.auth.resendEmailVerification
 import com.example.core.AiToolsStrings
 import com.example.core.AppLanguage
 import com.example.core.AppPreferencesController
@@ -93,6 +94,8 @@ import com.example.ui.theme.SaddamAiProTheme
 import com.example.viewmodel.AiToolsViewModel
 import com.example.viewmodel.DashboardViewModel
 import com.example.voice.VoiceAssistantController
+import com.example.voice.VoiceForegroundService
+import com.example.voice.extractWakeWordCommand
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
@@ -176,12 +179,19 @@ fun DashboardShell(
     val actionMessage by viewModel.actionMessage.collectAsStateWithLifecycle()
     val pendingUserMessage by viewModel.pendingUserMessage.collectAsStateWithLifecycle()
     val voiceState by voiceController.state.collectAsStateWithLifecycle()
+    val isForegroundVoiceRunning by VoiceForegroundService.isRunning.collectAsStateWithLifecycle()
 
     val profile = (profileState as? UiState.Success)?.data
     val autoSpeakEnabled = profile?.voiceAutoSpeak ?: true
     val displayName = profile?.displayName?.ifBlank { null }
         ?: currentUser.displayName?.ifBlank { null }
         ?: "Royal Member"
+    val isGoogleSignIn = remember(currentUser) {
+        currentUser.providerData.any { it.providerId == "google.com" }
+    }
+    val isEmailPasswordUnverified = remember(currentUser) {
+        currentUser.providerData.any { it.providerId == "password" } && !currentUser.isEmailVerified
+    }
 
     LaunchedEffect(selectedLanguage) {
         onLanguageSynced(selectedLanguage)
@@ -205,6 +215,15 @@ fun DashboardShell(
         }
     }
 
+    var wasForegroundVoiceRunning by remember { mutableStateOf(false) }
+    LaunchedEffect(isForegroundVoiceRunning) {
+        if (wasForegroundVoiceRunning && !isForegroundVoiceRunning) {
+            preferencesController?.setBackgroundVoiceEnabled(false)
+            voiceController.stopListening()
+        }
+        wasForegroundVoiceRunning = isForegroundVoiceRunning
+    }
+
     val selectedAiTool by aiToolsViewModel.selectedTool.collectAsStateWithLifecycle()
     val aiToolResultState by aiToolsViewModel.resultState.collectAsStateWithLifecycle()
     val selectedToolImage by aiToolsViewModel.selectedImageBitmap.collectAsStateWithLifecycle()
@@ -212,7 +231,9 @@ fun DashboardShell(
 
     if (currentTab != DashboardTab.CHAT) {
         BackHandler {
-            voiceController.stopListening()
+            if (!appPreferences.backgroundVoiceEnabled) {
+                voiceController.stopListening()
+            }
             if (currentTab == DashboardTab.TOOLS && selectedAiTool != null) {
                 voiceController.stopSpeaking()
                 aiToolsViewModel.closeTool()
@@ -240,6 +261,46 @@ fun DashboardShell(
         viewModel.setLanguage(language)
     }
 
+    fun toggleBackgroundVoiceSession(enable: Boolean) {
+        if (enable) {
+            val started = VoiceForegroundService.start(context)
+            if (started) {
+                preferencesController?.setBackgroundVoiceEnabled(true)
+            } else {
+                preferencesController?.setBackgroundVoiceEnabled(false)
+                scope.launch { snackbarHostState.showSnackbar(copy.voicePermissionBody) }
+            }
+        } else {
+            preferencesController?.setBackgroundVoiceEnabled(false)
+            VoiceForegroundService.stop(context)
+            voiceController.stopListening()
+        }
+    }
+
+    fun startVoiceStudioTurn() {
+        voiceController.clearError()
+        viewModel.clearAiError()
+        voiceController.startListening(selectedLanguage) { spoken ->
+            val filteredPrompt = extractWakeWordCommand(
+                transcript = spoken,
+                wakeWordEnabled = appPreferences.wakeWordEnabled,
+            )
+            if (filteredPrompt == null) {
+                scope.launch { snackbarHostState.showSnackbar(copy.voiceWakeWordMissedNotice) }
+            } else {
+                viewModel.sendMessage(
+                    prompt = filteredPrompt,
+                    source = "voice",
+                    onAssistantComplete = { reply ->
+                        if (autoSpeakEnabled) {
+                            voiceController.speak(reply, selectedLanguage)
+                        }
+                    },
+                )
+            }
+        }
+    }
+
     SaddamAiProTheme(
         isHindi = selectedLanguage == AppLanguage.HINDI,
         themeMode = appPreferences.themeMode,
@@ -263,7 +324,9 @@ fun DashboardShell(
                                 NavigationRailItem(
                                     selected = selected,
                                     onClick = {
-                                        if (tab != DashboardTab.VOICE) voiceController.stopListening()
+                                        if (tab != DashboardTab.VOICE && !appPreferences.backgroundVoiceEnabled) {
+                                            voiceController.stopListening()
+                                        }
                                         currentTab = tab
                                     },
                                     icon = {
@@ -352,7 +415,9 @@ fun DashboardShell(
                                         NavigationBarItem(
                                             selected = selected,
                                             onClick = {
-                                                if (tab != DashboardTab.VOICE) voiceController.stopListening()
+                                                if (tab != DashboardTab.VOICE && !appPreferences.backgroundVoiceEnabled) {
+                                                    voiceController.stopListening()
+                                                }
                                                 if (tab == DashboardTab.TOOLS && currentTab == DashboardTab.TOOLS) {
                                                     aiToolsViewModel.closeTool()
                                                 }
@@ -450,6 +515,11 @@ fun DashboardShell(
                                         },
                                         selectedLanguage = selectedLanguage,
                                         pendingUserMessage = pendingUserMessage,
+                                        onRegenerateLast = {
+                                            voiceController.stopSpeaking()
+                                            speakingMessageId = null
+                                            viewModel.regenerateLastResponse()
+                                        },
                                     )
                                 }
 
@@ -507,21 +577,7 @@ fun DashboardShell(
                                         aiStreamState = aiStreamState,
                                         lastTranscript = lastVoiceTranscript,
                                         lastReply = lastVoiceReply,
-                                        onStartListening = {
-                                            voiceController.clearError()
-                                            viewModel.clearAiError()
-                                            voiceController.startListening(selectedLanguage) { spoken ->
-                                                viewModel.sendMessage(
-                                                    prompt = spoken,
-                                                    source = "voice",
-                                                    onAssistantComplete = { reply ->
-                                                        if (autoSpeakEnabled) {
-                                                            voiceController.speak(reply, selectedLanguage)
-                                                        }
-                                                    },
-                                                )
-                                            }
-                                        },
+                                        onStartListening = ::startVoiceStudioTurn,
                                         onStopListening = { voiceController.stopListening() },
                                         onSendVoicePrompt = { promptText ->
                                             voiceController.clearError()
@@ -544,7 +600,9 @@ fun DashboardShell(
                                         },
                                         onStopSpeaking = { voiceController.stopSpeaking() },
                                         onContinueInChat = {
-                                            voiceController.stopListening()
+                                            if (!appPreferences.backgroundVoiceEnabled) {
+                                                voiceController.stopListening()
+                                            }
                                             currentTab = DashboardTab.CHAT
                                         },
                                         onSelectLanguage = ::selectLanguageEverywhere,
@@ -556,6 +614,19 @@ fun DashboardShell(
                                                     voiceController.speak(reply, selectedLanguage)
                                                 }
                                             }
+                                        },
+                                        backgroundVoiceEnabled = appPreferences.backgroundVoiceEnabled,
+                                        wakeWordEnabled = appPreferences.wakeWordEnabled,
+                                        isForegroundServiceRunning = isForegroundVoiceRunning,
+                                        onToggleBackgroundVoice = ::toggleBackgroundVoiceSession,
+                                        onToggleWakeWord = { enabled ->
+                                            preferencesController?.setWakeWordEnabled(enabled)
+                                        },
+                                        onInterruptAndRestart = {
+                                            voiceController.stopSpeaking()
+                                            voiceController.stopListening()
+                                            viewModel.stopGeneration()
+                                            startVoiceStudioTurn()
                                         },
                                     )
                                 }
@@ -585,6 +656,9 @@ fun DashboardShell(
                                             voiceController.stopSpeaking()
                                             speakingMessageId = null
                                             viewModel.clearAllHistory(copy.historyAllClearedNotice)
+                                        },
+                                        onRenameChat = { chatId, newTitle ->
+                                            viewModel.renameChat(chatId, newTitle, copy.chatRenamedNotice)
                                         },
                                     )
                                 }
@@ -626,7 +700,29 @@ fun DashboardShell(
                                             scope.launch { snackbarHostState.showSnackbar(notice) }
                                         },
                                         isSigningOut = isSigningOut,
+                                        isGoogleSignIn = isGoogleSignIn,
+                                        isEmailPasswordUnverified = isEmailPasswordUnverified,
+                                        onResendVerificationEmail = {
+                                            resendEmailVerification(
+                                                language = selectedLanguage,
+                                                scope = scope,
+                                                onSuccess = {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(copy.verificationSentNotice)
+                                                    }
+                                                },
+                                                onError = { err ->
+                                                    scope.launch { snackbarHostState.showSnackbar(err) }
+                                                },
+                                            )
+                                        },
+                                        onToggleBackgroundVoice = ::toggleBackgroundVoiceSession,
+                                        onToggleWakeWord = { enabled ->
+                                            preferencesController?.setWakeWordEnabled(enabled)
+                                        },
                                         onSignOut = {
+                                            VoiceForegroundService.stop(context)
+                                            preferencesController?.setBackgroundVoiceEnabled(false)
                                             voiceController.stopListening()
                                             voiceController.stopSpeaking()
                                             speakingMessageId = null

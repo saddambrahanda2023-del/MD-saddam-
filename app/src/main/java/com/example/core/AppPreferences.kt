@@ -13,6 +13,8 @@ private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
 private const val KEY_AI_REPLY_ALERTS = "ai_reply_alerts"
 private const val KEY_DAILY_TIPS = "daily_tips"
 private const val KEY_LANGUAGE_CODE = "preferred_language_code"
+private const val KEY_BACKGROUND_VOICE = "background_voice_enabled"
+private const val KEY_WAKE_WORD = "wake_word_enabled"
 
 enum class AppThemeMode(val id: String) {
     DARK("dark"),
@@ -27,7 +29,8 @@ enum class AppThemeMode(val id: String) {
 enum class RoyalThemePreset(val id: String) {
     IMPERIAL_GOLD("imperial_gold"),
     SAPPHIRE_CROWN("sapphire_crown"),
-    REGAL_BRONZE("regal_bronze");
+    REGAL_BRONZE("regal_bronze"),
+    ROYAL_BLACK_GOLD("royal_black_gold");
 
     companion object {
         fun fromId(raw: String?): RoyalThemePreset =
@@ -54,6 +57,8 @@ data class AppUserPreferences(
     val aiReplyAlerts: Boolean = true,
     val dailyTipReminders: Boolean = false,
     val preferredLanguageCode: String = AppLanguage.ENGLISH.code,
+    val backgroundVoiceEnabled: Boolean = false,
+    val wakeWordEnabled: Boolean = false,
 )
 
 interface AppPreferencesStore {
@@ -86,6 +91,8 @@ class SharedPrefsAppPreferencesStore(
         preferredLanguageCode = AppLanguage.fromCode(
             prefs.getString(KEY_LANGUAGE_CODE, AppLanguage.ENGLISH.code),
         ).code,
+        backgroundVoiceEnabled = prefs.getBoolean(KEY_BACKGROUND_VOICE, false),
+        wakeWordEnabled = prefs.getBoolean(KEY_WAKE_WORD, false),
     )
 
     override fun save(prefs: AppUserPreferences) {
@@ -97,12 +104,14 @@ class SharedPrefsAppPreferencesStore(
             .putBoolean(KEY_AI_REPLY_ALERTS, prefs.aiReplyAlerts)
             .putBoolean(KEY_DAILY_TIPS, prefs.dailyTipReminders)
             .putString(KEY_LANGUAGE_CODE, prefs.preferredLanguageCode)
+            .putBoolean(KEY_BACKGROUND_VOICE, prefs.backgroundVoiceEnabled)
+            .putBoolean(KEY_WAKE_WORD, prefs.wakeWordEnabled)
             .apply()
     }
 }
 
 /**
- * Reactive controller for app-wide appearance, language, and notification preferences.
+ * Reactive controller for app-wide appearance, language, voice session, and notification preferences.
  * Persists immediately via [AppPreferencesStore] so preferences survive app restarts.
  */
 class AppPreferencesController(
@@ -124,6 +133,10 @@ class AppPreferencesController(
     fun setDailyTipReminders(enabled: Boolean) = update { copy(dailyTipReminders = enabled) }
 
     fun setPreferredLanguage(language: AppLanguage) = update { copy(preferredLanguageCode = language.code) }
+
+    fun setBackgroundVoiceEnabled(enabled: Boolean) = update { copy(backgroundVoiceEnabled = enabled) }
+
+    fun setWakeWordEnabled(enabled: Boolean) = update { copy(wakeWordEnabled = enabled) }
 
     private inline fun update(transform: AppUserPreferences.() -> AppUserPreferences) {
         val next = _preferences.value.transform()

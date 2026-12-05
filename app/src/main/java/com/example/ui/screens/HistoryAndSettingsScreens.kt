@@ -56,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -117,6 +118,11 @@ fun SettingsScreen(
     onDailyTipsChange: (Boolean) -> Unit = {},
     onShowNotice: (String) -> Unit = {},
     isSigningOut: Boolean = false,
+    isGoogleSignIn: Boolean = true,
+    isEmailPasswordUnverified: Boolean = false,
+    onResendVerificationEmail: () -> Unit = {},
+    onToggleBackgroundVoice: (Boolean) -> Unit = {},
+    onToggleWakeWord: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -145,6 +151,33 @@ fun SettingsScreen(
             notifPermissionDenied = true
             onNotificationsEnabledChange(false)
             onShowNotice(copy.notificationsDeniedNotice)
+        }
+    }
+
+    val micPermissionForBackgroundLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            onToggleBackgroundVoice(true)
+        } else {
+            onToggleBackgroundVoice(false)
+            onShowNotice(copy.micPermissionDeniedNotice)
+        }
+    }
+
+    fun handleBackgroundVoiceToggle(enable: Boolean) {
+        if (!enable) {
+            onToggleBackgroundVoice(false)
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            onToggleBackgroundVoice(true)
+        } else {
+            micPermissionForBackgroundLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
@@ -279,11 +312,51 @@ fun SettingsScreen(
                                 modifier = Modifier.size(14.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
+                            val accountBadgeLabel = when {
+                                isGoogleSignIn -> copy.signedInWithGoogle
+                                isEmailPasswordUnverified -> copy.emailNotVerifiedTitle
+                                selectedLanguage == AppLanguage.HINDI -> "सत्यापित ईमेल खाता"
+                                else -> "Verified Email Account"
+                            }
                             Text(
-                                text = copy.signedInWithGoogle,
+                                text = accountBadgeLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.goldHighlight,
                             )
+                        }
+                    }
+                }
+
+                if (isEmailPasswordUnverified) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = palette.card.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, palette.goldAccent.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_email_unverified_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = copy.emailNotVerifiedSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textPrimary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = onResendVerificationEmail,
+                                modifier = Modifier.testTag("settings_resend_verification_button"),
+                            ) {
+                                Text(
+                                    text = copy.resendVerificationAction,
+                                    color = palette.goldAccent,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
                         }
                     }
                 }
@@ -431,6 +504,80 @@ fun SettingsScreen(
                             uncheckedBorderColor = palette.borderSubtle,
                         ),
                         modifier = Modifier.testTag("settings_autospeak_switch"),
+                    )
+                }
+
+                HorizontalDivider(
+                    color = palette.borderSubtle.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = copy.voiceBackgroundTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = copy.voiceBackgroundSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = appPreferences.backgroundVoiceEnabled,
+                        onCheckedChange = ::handleBackgroundVoiceToggle,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = if (palette.isDark) GoldInk else Color.White,
+                            checkedTrackColor = palette.goldAccent,
+                            uncheckedThumbColor = palette.textSecondary,
+                            uncheckedTrackColor = palette.card,
+                            uncheckedBorderColor = palette.borderSubtle,
+                        ),
+                        modifier = Modifier.testTag("settings_background_voice_switch"),
+                    )
+                }
+
+                HorizontalDivider(
+                    color = palette.borderSubtle.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = copy.voiceWakeWordTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = copy.voiceWakeWordSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = appPreferences.wakeWordEnabled,
+                        onCheckedChange = onToggleWakeWord,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = if (palette.isDark) GoldInk else Color.White,
+                            checkedTrackColor = palette.goldAccent,
+                            uncheckedThumbColor = palette.textSecondary,
+                            uncheckedTrackColor = palette.card,
+                            uncheckedBorderColor = palette.borderSubtle,
+                        ),
+                        modifier = Modifier.testTag("settings_wake_word_switch"),
                     )
                 }
             }

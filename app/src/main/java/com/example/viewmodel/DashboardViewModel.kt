@@ -280,6 +280,40 @@ class DashboardViewModel(
         }
     }
 
+    fun renameChat(chatId: String, newTitle: String, renamedNotice: String) {
+        val cleanTitle = newTitle.replace('\n', ' ').trim().take(120)
+        if (cleanTitle.isEmpty()) return
+        viewModelScope.launch {
+            repository.renameChat(currentUserId, chatId, cleanTitle)
+                .onSuccess { _actionMessage.value = renamedNotice }
+                .onFailure { error ->
+                    _actionMessage.value = error.localizedMessage ?: "Could not rename conversation."
+                }
+        }
+    }
+
+    fun stopGeneration() {
+        activeGenerationJob?.cancel()
+        activeGenerationJob = null
+        _pendingUserMessage.value = null
+        if (_aiStreamState.value is AiStreamState.Thinking || _aiStreamState.value is AiStreamState.Streaming) {
+            _aiStreamState.value = AiStreamState.Idle
+        }
+    }
+
+    fun regenerateLastResponse(onAssistantComplete: ((String) -> Unit)? = null) {
+        val currentMessages = (messagesState.value as? UiState.Success)?.data.orEmpty()
+        val lastUserMessage = currentMessages.lastOrNull { it.role == "user" } ?: return
+        val activeId = _activeChatId.value ?: return
+        executeTurn(
+            prompt = lastUserMessage.content,
+            source = lastUserMessage.source,
+            reuseChatId = activeId,
+            skipUserMessageSave = true,
+            onAssistantComplete = onAssistantComplete,
+        )
+    }
+
     fun retryLastPrompt(onAssistantComplete: ((String) -> Unit)? = null) {
         val failed = _lastFailedTurn.value ?: return
         executeTurn(

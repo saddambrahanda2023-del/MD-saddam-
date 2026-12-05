@@ -44,14 +44,20 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -116,6 +122,12 @@ fun VoiceAssistantScreen(
     onVolumeChange: (Float) -> Unit = {},
     onToggleMute: () -> Unit = {},
     onRetryAi: () -> Unit = {},
+    backgroundVoiceEnabled: Boolean = false,
+    wakeWordEnabled: Boolean = false,
+    isForegroundServiceRunning: Boolean = false,
+    onToggleBackgroundVoice: (Boolean) -> Unit = {},
+    onToggleWakeWord: (Boolean) -> Unit = {},
+    onInterruptAndRestart: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -130,8 +142,8 @@ fun VoiceAssistantScreen(
     var permissionDeniedOnce by rememberSaveable { mutableStateOf(false) }
     var typedQuestion by rememberSaveable { mutableStateOf("") }
 
-    // Refresh permission state when returning from Android Settings and never record in background.
-    DisposableEffect(lifecycleOwner) {
+    // Refresh permission state when returning from Android Settings and respect explicit opt-in for foreground sessions.
+    DisposableEffect(lifecycleOwner, backgroundVoiceEnabled) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val grantedNow = ContextCompat.checkSelfPermission(
@@ -142,14 +154,16 @@ fun VoiceAssistantScreen(
                 if (grantedNow) {
                     permissionDeniedOnce = false
                 }
-            } else if (event == Lifecycle.Event.ON_STOP) {
+            } else if (event == Lifecycle.Event.ON_STOP && !backgroundVoiceEnabled) {
                 onStopListening()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            onStopListening()
+            if (!backgroundVoiceEnabled) {
+                onStopListening()
+            }
         }
     }
 
@@ -236,16 +250,59 @@ fun VoiceAssistantScreen(
                 onSelectLanguage = onSelectLanguage,
             )
 
+            // Active Foreground Voice Service Live Indicator Banner
+            AnimatedVisibility(visible = isForegroundServiceRunning) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = RoyalBlueCard.copy(alpha = 0.94f),
+                    border = BorderStroke(1.dp, GoldImperial),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                        .testTag("voice_foreground_active_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.RecordVoiceOver,
+                            contentDescription = null,
+                            tint = GoldImperial,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = copy.voiceBackgroundActiveBanner,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = GoldChampagne,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = { onToggleBackgroundVoice(false) },
+                            modifier = Modifier.testTag("voice_foreground_disable_button"),
+                        ) {
+                            Text(
+                                text = copy.voiceBackgroundDisableAction,
+                                color = GoldImperial,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(18.dp))
 
             // Animated Royal Voice Orb + Live Microphone Ripples
             Box(
                 modifier = Modifier
                     .size(236.dp)
-                    .clickable(enabled = !isProcessing) {
+                    .clickable {
                         when {
+                            isProcessing -> onInterruptAndRestart()
                             voiceState.listening -> onStopListening()
-                            voiceState.speaking -> onStopSpeaking()
+                            voiceState.speaking -> onInterruptAndRestart()
                             !hasAudioPermission -> permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             else -> onStartListening()
                         }
@@ -384,7 +441,33 @@ fun VoiceAssistantScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Interrupt & Restart control whenever actively listening, generating, or speaking
+            AnimatedVisibility(visible = voiceState.listening || isProcessing || voiceState.speaking) {
+                OutlinedButton(
+                    onClick = {
+                        if (!hasAudioPermission) {
+                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            onInterruptAndRestart()
+                        }
+                    },
+                    border = BorderStroke(1.dp, GoldImperial),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldChampagne),
+                    modifier = Modifier
+                        .padding(bottom = 10.dp)
+                        .testTag("voice_interrupt_restart_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(id = R.string.cd_voice_restart),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = copy.voiceInterruptRestartAction)
+                }
+            }
 
             // Transparent Privacy Assurance
             if (hasAudioPermission) {
@@ -493,8 +576,90 @@ fun VoiceAssistantScreen(
                 muted = voiceState.muted,
                 onVolumeChange = onVolumeChange,
                 onToggleMute = onToggleMute,
-                modifier = Modifier.padding(bottom = 14.dp),
+                modifier = Modifier.padding(bottom = 12.dp),
             )
+
+            // Opt-in Background Foreground Service & Wake-Phrase Filter Card
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = RoyalBlueCard.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, SubtleRoyalBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 14.dp)
+                    .testTag("voice_session_controls_card"),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = copy.voiceBackgroundTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = IvoryWhite,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = copy.voiceBackgroundSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SilverMist,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = backgroundVoiceEnabled,
+                            onCheckedChange = { enable ->
+                                if (enable && !hasAudioPermission) {
+                                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                } else {
+                                    onToggleBackgroundVoice(enable)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = RoyalNavyDeep,
+                                checkedTrackColor = GoldImperial,
+                            ),
+                            modifier = Modifier.testTag("voice_background_toggle"),
+                        )
+                    }
+
+                    HorizontalDivider(
+                        color = SubtleRoyalBorder,
+                        modifier = Modifier.padding(vertical = 10.dp),
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = copy.voiceWakeWordTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = IvoryWhite,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = copy.voiceWakeWordSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SilverMist,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = wakeWordEnabled,
+                            onCheckedChange = onToggleWakeWord,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = RoyalNavyDeep,
+                                checkedTrackColor = GoldImperial,
+                            ),
+                            modifier = Modifier.testTag("voice_wake_word_toggle"),
+                        )
+                    }
+                }
+            }
 
             // Type Instead of Speaking Input Bar
             VoiceTypePromptBar(

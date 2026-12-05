@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +21,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +49,8 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -122,6 +127,7 @@ fun ChatDashboardScreen(
     onSpeakMessage: (messageId: String, text: String) -> Unit,
     onStopSpeaking: () -> Unit,
     onShowNotice: (String) -> Unit,
+    onRegenerateLast: () -> Unit = {},
     selectedLanguage: AppLanguage = AppLanguage.ENGLISH,
     pendingUserMessage: ChatMessage? = null,
     modifier: Modifier = Modifier,
@@ -252,21 +258,38 @@ fun ChatDashboardScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
+                            val lastAssistantId = messages.lastOrNull { it.role == "assistant" }?.id
                             items(
                                 items = messages,
                                 key = { it.id.ifBlank { "${it.role}_${it.content.hashCode()}" } },
                             ) { message ->
                                 val msgKey = message.id.ifBlank { "${message.role}_${message.content.hashCode()}" }
                                 val isThisMessageSpeaking = voiceState.speaking && speakingMessageId == msgKey
+                                val canRegenerate = message.role == "assistant" &&
+                                    !isBusy &&
+                                    message.id == lastAssistantId
                                 ChatMessageBubble(
                                     message = message,
                                     copy = copy,
                                     selectedLanguage = selectedLanguage,
                                     isSpeaking = isThisMessageSpeaking,
+                                    showRegenerate = canRegenerate,
                                     onCopy = {
                                         clipboardManager.setText(AnnotatedString(message.content))
                                         onShowNotice(copy.copiedNotice)
                                     },
+                                    onShare = {
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, message.content)
+                                        }
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent.createChooser(shareIntent, copy.shareChooserTitle),
+                                            )
+                                        }
+                                    },
+                                    onRegenerate = onRegenerateLast,
                                     onSpeak = { onSpeakMessage(msgKey, message.content) },
                                     onStopSpeaking = onStopSpeaking,
                                 )
@@ -647,13 +670,17 @@ private fun QuickPromptCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatMessageBubble(
     message: ChatMessage,
     copy: AppCopy,
     selectedLanguage: AppLanguage,
     isSpeaking: Boolean,
+    showRegenerate: Boolean,
     onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onRegenerate: () -> Unit,
     onSpeak: () -> Unit,
     onStopSpeaking: () -> Unit,
 ) {
@@ -720,15 +747,22 @@ private fun ChatMessageBubble(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 if (!isUser) {
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         SmallMessageActionChip(
                             icon = Icons.Rounded.ContentCopy,
                             label = copy.copyAction,
                             contentDescription = stringResource(id = R.string.cd_copy_message),
                             onClick = onCopy,
+                        )
+                        SmallMessageActionChip(
+                            icon = Icons.Rounded.Share,
+                            label = copy.shareAction,
+                            contentDescription = stringResource(id = R.string.cd_share_message),
+                            onClick = onShare,
+                            testTagId = "share_message_chip",
                         )
                         SmallMessageActionChip(
                             icon = if (isSpeaking) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
@@ -739,14 +773,23 @@ private fun ChatMessageBubble(
                             highlighted = isSpeaking,
                             onClick = if (isSpeaking) onStopSpeaking else onSpeak,
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = formattedTime,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SilverMist.copy(alpha = 0.72f),
-                            modifier = Modifier.testTag("message_timestamp"),
-                        )
+                        if (showRegenerate) {
+                            SmallMessageActionChip(
+                                icon = Icons.Rounded.Refresh,
+                                label = copy.regenerateAction,
+                                contentDescription = stringResource(id = R.string.cd_regenerate_message),
+                                onClick = onRegenerate,
+                                testTagId = "regenerate_message_chip",
+                            )
+                        }
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = formattedTime,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SilverMist.copy(alpha = 0.72f),
+                        modifier = Modifier.testTag("message_timestamp"),
+                    )
                 } else {
                     Text(
                         text = formattedTime,
@@ -768,6 +811,7 @@ private fun SmallMessageActionChip(
     label: String,
     contentDescription: String,
     highlighted: Boolean = false,
+    testTagId: String? = null,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -779,7 +823,8 @@ private fun SmallMessageActionChip(
         ),
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .then(if (testTagId != null) Modifier.testTag(testTagId) else Modifier),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

@@ -346,6 +346,35 @@ class SaddamFirestoreRepository(
         }
     }
 
+    suspend fun renameChat(
+        userId: String,
+        chatId: String,
+        newTitle: String,
+    ): Result<Unit> {
+        val path = "users/$userId/chats/$chatId"
+        return try {
+            val uid = requireMatchingUserId(userId)
+            require(chatId.isNotBlank()) { "Chat ID cannot be blank." }
+            val trimmedTitle = newTitle.replace('\n', ' ').trim().take(120)
+            require(trimmedTitle.isNotEmpty()) { "Conversation title cannot be empty." }
+
+            db.collection("users").document(uid)
+                .collection("chats").document(chatId)
+                .update(
+                    mapOf(
+                        "title" to trimmedTitle,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteChat(userId: String, chatId: String): Result<Unit> {
         val path = "users/$userId/chats/$chatId"
         return try {

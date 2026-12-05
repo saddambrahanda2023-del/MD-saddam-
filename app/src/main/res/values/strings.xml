@@ -33,4 +33,9 @@
     <string name="cd_pick_image">Upload image from gallery</string>
     <string name="cd_remove_image">Remove uploaded image</string>
     <string name="cd_clear_tool_input">Clear input and result</string>
+    <string name="cd_share_message">Share AI response</string>
+    <string name="cd_regenerate_message">Regenerate AI response</string>
+    <string name="cd_rename_chat">Rename conversation</string>
+    <string name="cd_voice_restart">Interrupt and restart voice conversation</string>
+    <string name="cd_toggle_password">Toggle password visibility</string>
 </resources>

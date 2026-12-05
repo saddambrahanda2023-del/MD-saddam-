@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
@@ -154,6 +155,7 @@ fun HistoryScreen(
     onSelectChat: (String) -> Unit,
     onDeleteChat: (String) -> Unit,
     onStartNewChat: () -> Unit,
+    onRenameChat: (chatId: String, newTitle: String) -> Unit = { _, _ -> },
     selectedLanguage: AppLanguage = AppLanguage.ENGLISH,
     onClearAllHistory: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -161,6 +163,8 @@ fun HistoryScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showClearAllDialog by rememberSaveable { mutableStateOf(false) }
     var pendingDeleteChat by remember { mutableStateOf<ChatSession?>(null) }
+    var pendingRenameChat by remember { mutableStateOf<ChatSession?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
 
     Box(
         modifier = modifier
@@ -237,6 +241,10 @@ fun HistoryScreen(
                                     selectedLanguage = selectedLanguage,
                                     isSelected = session.id == activeChatId,
                                     onClick = { onSelectChat(session.id) },
+                                    onRequestRename = {
+                                        renameDraft = session.title
+                                        pendingRenameChat = session
+                                    },
                                     onRequestDelete = { pendingDeleteChat = session },
                                 )
                             }
@@ -333,6 +341,69 @@ fun HistoryScreen(
                 }
             },
             modifier = Modifier.testTag("delete_chat_dialog"),
+        )
+    }
+
+    val chatToRename = pendingRenameChat
+    if (chatToRename != null) {
+        AlertDialog(
+            onDismissRequest = { pendingRenameChat = null },
+            containerColor = RoyalBlueSurface,
+            titleContentColor = GoldChampagne,
+            textContentColor = IvoryWhite,
+            title = {
+                Text(
+                    text = copy.renameChatDialogTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { if (it.length <= 120) renameDraft = it },
+                    label = { Text(copy.renameChatFieldLabel) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = GoldImperial,
+                        unfocusedBorderColor = SubtleRoyalBorder,
+                        focusedLabelColor = GoldChampagne,
+                        unfocusedLabelColor = SilverMist,
+                        focusedTextColor = IvoryWhite,
+                        unfocusedTextColor = IvoryWhite,
+                        cursorColor = GoldImperial,
+                        focusedContainerColor = RoyalBlueCard.copy(alpha = 0.7f),
+                        unfocusedContainerColor = RoyalBlueCard.copy(alpha = 0.5f),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rename_chat_input"),
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingRenameChat = null },
+                    modifier = Modifier.testTag("rename_chat_cancel"),
+                ) {
+                    Text(text = copy.cancelAction, color = SilverMist)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = renameDraft.trim().isNotEmpty(),
+                    onClick = {
+                        val idToRename = chatToRename.id
+                        val trimmed = renameDraft.trim()
+                        pendingRenameChat = null
+                        onRenameChat(idToRename, trimmed)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = GoldImperial),
+                    modifier = Modifier.testTag("rename_chat_confirm"),
+                ) {
+                    Text(text = copy.renameChatSaveAction, fontWeight = FontWeight.Bold)
+                }
+            },
+            modifier = Modifier.testTag("rename_chat_dialog"),
         )
     }
 }
@@ -502,6 +573,7 @@ private fun HistorySessionCard(
     selectedLanguage: AppLanguage,
     isSelected: Boolean,
     onClick: () -> Unit,
+    onRequestRename: () -> Unit,
     onRequestDelete: () -> Unit,
 ) {
     val timestampMillis = session.updatedAt?.toDate()?.time ?: session.createdAt?.toDate()?.time
@@ -621,6 +693,19 @@ private fun HistorySessionCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+
+            IconButton(
+                onClick = onRequestRename,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("rename_chat_${session.id}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = stringResource(id = R.string.cd_rename_chat),
+                    tint = GoldChampagne,
+                )
             }
 
             IconButton(

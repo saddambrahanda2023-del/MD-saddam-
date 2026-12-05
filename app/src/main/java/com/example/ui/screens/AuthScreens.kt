@@ -20,15 +20,24 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -46,12 +55,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import com.example.R
 import com.example.auth.onGoogleSignInClicked
+import com.example.auth.registerWithEmailPassword
+import com.example.auth.sendPasswordReset
+import com.example.auth.signInWithEmailPassword
 import com.example.core.AppCopy
 import com.example.core.AppLanguage
 import com.example.ui.components.LanguageTogglePill
@@ -71,6 +88,7 @@ import com.example.ui.theme.RoyalBrushes
 import com.example.ui.theme.RoyalSapphire
 import com.example.ui.theme.SilverMist
 import com.example.ui.theme.SubtleRoyalBorder
+import com.example.ui.theme.SuccessEmerald
 import kotlinx.coroutines.CoroutineScope
 
 @Composable
@@ -90,7 +108,15 @@ fun LoginScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var isLoading by remember { mutableStateOf(false) }
+    var isEmailLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var infoMessage by remember { mutableStateOf<String?>(null) }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var showResetDialog by rememberSaveable { mutableStateOf(false) }
+    var resetEmailDraft by rememberSaveable { mutableStateOf("") }
+    var isResetSending by remember { mutableStateOf(false) }
 
     RoyalBackdrop(modifier = Modifier.testTag("login_screen")) {
         Column(
@@ -166,6 +192,24 @@ fun LoginScreen(
 
                     Spacer(modifier = Modifier.height(24.dp))
 
+                    if (infoMessage != null) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = RoyalBlueCard.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, SuccessEmerald.copy(alpha = 0.7f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 14.dp),
+                        ) {
+                            Text(
+                                text = infoMessage!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SuccessEmerald,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
+
                     if (errorMessage != null) {
                         RoyalErrorBanner(
                             message = errorMessage!!,
@@ -176,8 +220,10 @@ fun LoginScreen(
                     RoyalGoldButton(
                         text = copy.continueWithGoogle,
                         loading = isLoading,
+                        enabled = !isLoading && !isEmailLoading,
                         onClick = {
                             errorMessage = null
+                            infoMessage = null
                             isLoading = true
                             onBeforeAuth()
                             val handleSuccess: () -> Unit = {
@@ -217,7 +263,145 @@ fun LoginScreen(
                         modifier = Modifier.testTag("google_login_button"),
                     )
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    // Divider for Email & Password Sign-In
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HorizontalDivider(
+                            color = SubtleRoyalBorder,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = copy.emailAuthDivider,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SilverMist,
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                        )
+                        HorizontalDivider(
+                            color = SubtleRoyalBorder,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { if (it.length <= 120) email = it },
+                        label = { Text(copy.emailLabel) },
+                        placeholder = { Text("name@example.com") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Email,
+                                contentDescription = null,
+                                tint = GoldImperial,
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = authFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_email_input"),
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { if (it.length <= 128) password = it },
+                        label = { Text(copy.passwordLabel) },
+                        placeholder = { Text("••••••••") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = GoldImperial,
+                            )
+                        },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { showPassword = !showPassword },
+                                modifier = Modifier.testTag("login_toggle_password"),
+                            ) {
+                                Icon(
+                                    imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = stringResource(id = R.string.cd_toggle_password),
+                                    tint = GoldChampagne,
+                                )
+                            }
+                        },
+                        singleLine = true,
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = authFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_password_input"),
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(
+                            onClick = {
+                                resetEmailDraft = email.trim()
+                                showResetDialog = true
+                            },
+                            modifier = Modifier.testTag("forgot_password_button"),
+                        ) {
+                            Text(
+                                text = copy.forgotPasswordAction,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = GoldChampagne,
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            errorMessage = null
+                            infoMessage = null
+                            isEmailLoading = true
+                            onBeforeAuth()
+                            signInWithEmailPassword(
+                                email = email,
+                                password = password,
+                                language = selectedLanguage,
+                                scope = effectiveScope,
+                                onSuccess = {
+                                    password = ""
+                                    isEmailLoading = false
+                                    onAuthSuccess()
+                                },
+                                onError = { msg ->
+                                    isEmailLoading = false
+                                    errorMessage = msg
+                                },
+                            )
+                        },
+                        enabled = !isLoading && !isEmailLoading && email.isNotBlank() && password.isNotBlank(),
+                        border = BorderStroke(1.2.dp, GoldImperial),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldChampagne),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("email_login_button"),
+                    ) {
+                        Text(
+                            text = if (isEmailLoading) "..." else copy.signInWithEmailAction,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -238,6 +422,76 @@ fun LoginScreen(
                         )
                     }
                 }
+            }
+
+            if (showResetDialog) {
+                AlertDialog(
+                    onDismissRequest = { if (!isResetSending) showResetDialog = false },
+                    containerColor = RoyalBlueSurface,
+                    titleContentColor = GoldChampagne,
+                    textContentColor = IvoryWhite,
+                    title = { Text(text = copy.forgotPasswordDialogTitle) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = copy.forgotPasswordDialogBody,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SilverMist,
+                            )
+                            OutlinedTextField(
+                                value = resetEmailDraft,
+                                onValueChange = { if (it.length <= 120) resetEmailDraft = it },
+                                label = { Text(copy.emailLabel) },
+                                placeholder = { Text("name@example.com") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                colors = authFieldColors(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("reset_password_email_input"),
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = { showResetDialog = false },
+                            enabled = !isResetSending,
+                        ) {
+                            Text(text = copy.cancelAction, color = SilverMist)
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                isResetSending = true
+                                errorMessage = null
+                                sendPasswordReset(
+                                    email = resetEmailDraft,
+                                    language = selectedLanguage,
+                                    scope = effectiveScope,
+                                    onSuccess = {
+                                        isResetSending = false
+                                        showResetDialog = false
+                                        infoMessage = copy.forgotPasswordSentNotice
+                                    },
+                                    onError = { msg ->
+                                        isResetSending = false
+                                        showResetDialog = false
+                                        errorMessage = msg
+                                    },
+                                )
+                            },
+                            enabled = !isResetSending && resetEmailDraft.isNotBlank(),
+                            modifier = Modifier.testTag("reset_password_confirm"),
+                        ) {
+                            Text(
+                                text = copy.forgotPasswordSendAction,
+                                color = GoldImperial,
+                            )
+                        }
+                    },
+                    modifier = Modifier.testTag("forgot_password_dialog"),
+                )
             }
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -286,7 +540,11 @@ fun SignupScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var displayName by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
+    var isEmailLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     RoyalBackdrop(modifier = Modifier.testTag("signup_screen")) {
@@ -446,6 +704,7 @@ fun SignupScreen(
                     RoyalGoldButton(
                         text = copy.createAccountWithGoogle,
                         loading = isLoading,
+                        enabled = !isLoading && !isEmailLoading,
                         onClick = {
                             errorMessage = null
                             isLoading = true
@@ -498,6 +757,122 @@ fun SignupScreen(
                         },
                         modifier = Modifier.testTag("google_signup_button"),
                     )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HorizontalDivider(color = SubtleRoyalBorder, modifier = Modifier.weight(1f))
+                        Text(
+                            text = copy.emailAuthDivider,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SilverMist,
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                        )
+                        HorizontalDivider(color = SubtleRoyalBorder, modifier = Modifier.weight(1f))
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { if (it.length <= 120) email = it },
+                        label = { Text(copy.emailLabel) },
+                        placeholder = { Text("name@example.com") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Email,
+                                contentDescription = null,
+                                tint = GoldImperial,
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = authFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("signup_email_input"),
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { if (it.length <= 128) password = it },
+                        label = { Text(copy.passwordLabel) },
+                        placeholder = { Text("••••••••") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = GoldImperial,
+                            )
+                        },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { showPassword = !showPassword },
+                                modifier = Modifier.testTag("signup_toggle_password"),
+                            ) {
+                                Icon(
+                                    imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = stringResource(id = R.string.cd_toggle_password),
+                                    tint = GoldChampagne,
+                                )
+                            }
+                        },
+                        singleLine = true,
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = authFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("signup_password_input"),
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    OutlinedButton(
+                        onClick = {
+                            errorMessage = null
+                            isEmailLoading = true
+                            val trimmedName = displayName.trim()
+                            onPrepareSignupProfile(trimmedName, selectedLanguage)
+                            registerWithEmailPassword(
+                                displayName = trimmedName,
+                                email = email,
+                                password = password,
+                                language = selectedLanguage,
+                                scope = effectiveScope,
+                                onSuccess = {
+                                    password = ""
+                                    isEmailLoading = false
+                                    onSignupSuccess(trimmedName, selectedLanguage)
+                                },
+                                onError = { msg ->
+                                    isEmailLoading = false
+                                    onCancelSignupProfile()
+                                    errorMessage = msg
+                                },
+                            )
+                        },
+                        enabled = !isLoading && !isEmailLoading && email.isNotBlank() && password.isNotBlank(),
+                        border = BorderStroke(1.2.dp, GoldImperial),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldChampagne),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("email_signup_button"),
+                    ) {
+                        Text(
+                            text = if (isEmailLoading) "..." else copy.createEmailAccountAction,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                    }
                 }
             }
 
@@ -526,6 +901,19 @@ fun SignupScreen(
         }
     }
 }
+
+@Composable
+private fun authFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = GoldImperial,
+    unfocusedBorderColor = SubtleRoyalBorder,
+    focusedLabelColor = GoldChampagne,
+    unfocusedLabelColor = SilverMist,
+    focusedTextColor = IvoryWhite,
+    unfocusedTextColor = IvoryWhite,
+    cursorColor = GoldImperial,
+    focusedContainerColor = RoyalBlueCard.copy(alpha = 0.7f),
+    unfocusedContainerColor = RoyalBlueCard.copy(alpha = 0.5f),
+)
 
 @Composable
 private fun FeatureHighlightsRow(selectedLanguage: AppLanguage) {

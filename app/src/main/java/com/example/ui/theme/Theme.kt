@@ -45,11 +45,13 @@ private fun buildRoyalPalette(
         RoyalThemePreset.IMPERIAL_GOLD -> GoldImperial
         RoyalThemePreset.SAPPHIRE_CROWN -> GoldChampagne
         RoyalThemePreset.REGAL_BRONZE -> RegalBronzeGold
+        RoyalThemePreset.ROYAL_BLACK_GOLD -> GoldImperial
     }
     val goldLight = when (preset) {
         RoyalThemePreset.IMPERIAL_GOLD -> GoldChampagne
         RoyalThemePreset.SAPPHIRE_CROWN -> GoldImperial
         RoyalThemePreset.REGAL_BRONZE -> RegalBronzeLight
+        RoyalThemePreset.ROYAL_BLACK_GOLD -> GoldChampagne
     }
 
     return if (themeMode == AppThemeMode.LIGHT) {
@@ -57,11 +59,13 @@ private fun buildRoyalPalette(
             isDark = false,
             backgroundTop = when (preset) {
                 RoyalThemePreset.SAPPHIRE_CROWN -> Color(0xFFEDF2FC)
+                RoyalThemePreset.ROYAL_BLACK_GOLD -> Color(0xFFF5F3EC)
                 else -> RoyalIvoryBg
             },
             backgroundBottom = RoyalIvoryBg,
             glowPrimary = when (preset) {
                 RoyalThemePreset.SAPPHIRE_CROWN -> SapphireGlowAccent.copy(alpha = 0.16f)
+                RoyalThemePreset.ROYAL_BLACK_GOLD -> GoldBurnished.copy(alpha = 0.14f)
                 else -> RoyalSapphire.copy(alpha = 0.12f)
             },
             glowGold = goldPrimary.copy(alpha = 0.16f),
@@ -77,31 +81,35 @@ private fun buildRoyalPalette(
             danger = ErrorCrimsonLight,
         )
     } else {
+        val isObsidian = preset == RoyalThemePreset.ROYAL_BLACK_GOLD
         RoyalPalette(
             isDark = true,
             backgroundTop = when (preset) {
                 RoyalThemePreset.IMPERIAL_GOLD -> RoyalNavyDeep
                 RoyalThemePreset.SAPPHIRE_CROWN -> SapphireBrightBg
                 RoyalThemePreset.REGAL_BRONZE -> RegalObsidianBg
+                RoyalThemePreset.ROYAL_BLACK_GOLD -> RoyalObsidianBlack
             },
             backgroundBottom = when (preset) {
                 RoyalThemePreset.REGAL_BRONZE -> RegalObsidianBg
+                RoyalThemePreset.ROYAL_BLACK_GOLD -> RoyalObsidianBlack
                 else -> RoyalMidnight
             },
             glowPrimary = when (preset) {
                 RoyalThemePreset.SAPPHIRE_CROWN -> SapphireGlowAccent.copy(alpha = 0.3f)
+                RoyalThemePreset.ROYAL_BLACK_GOLD -> GoldBurnished.copy(alpha = 0.16f)
                 else -> RoyalIndigoGlow.copy(alpha = 0.24f)
             },
-            glowGold = goldPrimary.copy(alpha = 0.14f),
-            surface = RoyalBlueSurface,
-            card = RoyalBlueCard,
-            selectedCard = RoyalSapphire,
+            glowGold = goldPrimary.copy(alpha = if (isObsidian) 0.18f else 0.14f),
+            surface = if (isObsidian) RoyalObsidianSurface else RoyalBlueSurface,
+            card = if (isObsidian) RoyalObsidianCard else RoyalBlueCard,
+            selectedCard = if (isObsidian) RoyalObsidianBorder else RoyalSapphire,
             textPrimary = IvoryWhite,
             textSecondary = SilverMist,
             goldAccent = goldPrimary,
             goldHighlight = goldLight,
-            borderSubtle = SubtleRoyalBorder,
-            navBarContainer = RoyalNavyDeep,
+            borderSubtle = if (isObsidian) RoyalObsidianBorder else SubtleRoyalBorder,
+            navBarContainer = if (isObsidian) RoyalObsidianSurface else RoyalNavyDeep,
             danger = ErrorCrimson,
         )
     }

@@ -63,6 +63,7 @@ import com.example.ui.theme.LocalRoyalPalette
 import com.example.ui.theme.RegalBronzeGold
 import com.example.ui.theme.RegalObsidianBg
 import com.example.ui.theme.RoyalNavyDeep
+import com.example.ui.theme.RoyalObsidianBlack
 import com.example.ui.theme.SapphireBrightBg
 import com.example.ui.theme.SapphireGlowAccent
 
@@ -261,11 +262,13 @@ internal fun AppearanceSettingsCard(
                     RoyalThemePreset.IMPERIAL_GOLD -> copy.presetImperialGold
                     RoyalThemePreset.SAPPHIRE_CROWN -> copy.presetSapphireCrown
                     RoyalThemePreset.REGAL_BRONZE -> copy.presetRegalBronze
+                    RoyalThemePreset.ROYAL_BLACK_GOLD -> copy.presetRoyalBlackGold
                 }
                 val (swatchBlue, swatchGold) = when (preset) {
                     RoyalThemePreset.IMPERIAL_GOLD -> RoyalNavyDeep to GoldImperial
                     RoyalThemePreset.SAPPHIRE_CROWN -> SapphireBrightBg to SapphireGlowAccent
                     RoyalThemePreset.REGAL_BRONZE -> RegalObsidianBg to RegalBronzeGold
+                    RoyalThemePreset.ROYAL_BLACK_GOLD -> RoyalObsidianBlack to GoldImperial
                 }
                 Surface(
                     shape = RoundedCornerShape(14.dp),

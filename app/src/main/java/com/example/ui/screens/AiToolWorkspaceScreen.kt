@@ -528,7 +528,6 @@ fun AiToolWorkspaceScreen(
                     val outputText = when (resultState) {
                         is AiToolResultState.Streaming -> resultState.partialText
                         is AiToolResultState.Success -> resultState.text
-                        else -> ""
                     }
                     val streaming = resultState is AiToolResultState.Streaming
                     ToolResultCard(

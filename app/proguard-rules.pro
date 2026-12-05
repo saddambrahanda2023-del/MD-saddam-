@@ -12,10 +12,9 @@
 #   public *;
 #}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Preserve Firestore data models and enum entries if R8 minification is enabled for release builds
+-keep class com.example.data.** { *; }
+-keepclassmembers class com.example.data.** {
+    public *;
+}
+-keepattributes Signature,InnerClasses,EnclosingMethod
