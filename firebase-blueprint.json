@@ -1,0 +1,161 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user's Saddam AI Pro profile and bilingual preferences.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User's preferred display name (1 to 80 characters)."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["en", "hi"],
+          "description": "Selected interface and AI response language code (English or Hindi)."
+        },
+        "voiceAutoSpeak": {
+          "type": "boolean",
+          "description": "Whether the Voice Assistant automatically speaks AI responses aloud."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() upon profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() upon profile updates."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "preferredLanguage",
+        "voiceAutoSpeak",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatSession": {
+      "title": "Chat Session",
+      "description": "A conversation thread owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching the parent user document."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short display title of the conversation (1 to 120 characters)."
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "description": "Preview snippet of the most recent message (0 to 300 characters)."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "hi"],
+          "description": "Primary language code used in this conversation."
+        },
+        "messageCount": {
+          "type": "integer",
+          "description": "Total number of messages recorded in this session."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() upon creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() when a new message arrives."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "lastMessagePreview",
+        "language",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "Chat Message",
+      "description": "An individual user or AI assistant message within a chat session.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "chatId": {
+          "type": "string",
+          "description": "Parent chat session document ID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "description": "Sender role of the message."
+        },
+        "content": {
+          "type": "string",
+          "description": "Text body of the message (1 to 16000 characters)."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "hi"],
+          "description": "Language code active when the message was created."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["text", "voice"],
+          "description": "Whether the message originated from text chat or voice assistant."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() when the message was saved."
+        }
+      },
+      "required": [
+        "userId",
+        "chatId",
+        "role",
+        "content",
+        "language",
+        "source",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Per-user profile and language/voice preferences isolated by Firebase Auth UID."
+    },
+    "/users/{userId}/chats/{chatId}": {
+      "schema": {
+        "$ref": "#/entities/ChatSession"
+      },
+      "description": "User-owned AI conversation threads."
+    },
+    "/users/{userId}/chats/{chatId}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/ChatMessage"
+      },
+      "description": "Immutable chat and voice messages belonging to a user's conversation thread."
+    }
+  }
+}

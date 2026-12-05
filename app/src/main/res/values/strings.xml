@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">Saddam AI Pro</string>
+    <string name="cd_brand_emblem">Saddam AI Pro royal emblem</string>
+    <string name="cd_voice_orb">Saddam AI Pro voice assistant orb</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="cd_voice_input">Start voice input</string>
+    <string name="cd_new_chat">Start a new chat</string>
+    <string name="cd_copy_message">Copy message text</string>
+    <string name="cd_speak_message">Read message aloud</string>
+    <string name="cd_delete_chat">Delete conversation</string>
+    <string name="cd_clear_chat">Clear current chat</string>
+    <string name="cd_stop_speaking">Stop speaking</string>
+    <string name="cd_stop_listening">Stop listening</string>
+    <string name="cd_scroll_to_bottom">Scroll to latest messages</string>
+    <string name="cd_toggle_language">Switch between English and Hindi</string>
+    <string name="cd_play_voice_response">Play AI voice response</string>
+    <string name="cd_mute_volume">Mute voice output</string>
+    <string name="cd_unmute_volume">Unmute voice output</string>
+    <string name="cd_open_settings">Open app permission settings</string>
+    <string name="cd_search_history">Search chat history</string>
+    <string name="cd_clear_search">Clear search query</string>
+    <string name="cd_clear_all_history">Clear all chat history</string>
+    <string name="cd_theme_dark">Select Dark Mode</string>
+    <string name="cd_theme_light">Select Light Mode</string>
+    <string name="cd_notifications">Notification preferences</string>
+    <string name="cd_privacy_policy">Open Privacy Policy</string>
+    <string name="cd_terms_conditions">Open Terms and Conditions</string>
+    <string name="cd_help_center">Open Help Center and FAQs</string>
+    <string name="cd_contact_support">Contact support team</string>
+    <string name="cd_about_app">About Saddam AI Pro</string>
+    <string name="cd_tools_back">Back to AI Tools dashboard</string>
+    <string name="cd_swap_languages">Swap source and target languages</string>
+    <string name="cd_pick_image">Upload image from gallery</string>
+    <string name="cd_remove_image">Remove uploaded image</string>
+    <string name="cd_clear_tool_input">Clear input and result</string>
+</resources>

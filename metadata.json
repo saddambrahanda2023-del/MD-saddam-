@@ -1,0 +1,6 @@
+{
+  "name": "Saddam AI Pro",
+  "description": "Royal Blue and Gold bilingual (English & Hindi) AI chat and voice assistant with secure Google Sign-In and cloud chat history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
